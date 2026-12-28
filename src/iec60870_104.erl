@@ -92,7 +92,9 @@ start_server(InSettings) ->
   Settings = #{
     port := Port,
     address := Address
-  } = check_settings(maps:merge(?DEFAULT_SETTINGS, InSettings)),
+  } = check_settings(maps:merge(maps:merge(?DEFAULT_SETTINGS, #{
+    allowed_ips => undefined
+  }), InSettings), [host, allowed_ips]),
   SocketParams = get_socket_params(Address),
   case gen_tcp:listen(Port, SocketParams) of
     {ok, ListenSocket} ->
@@ -126,7 +128,7 @@ start_client(InSettings) ->
   Owner = self(),
   Settings = check_settings(maps:merge(maps:merge(?DEFAULT_SETTINGS, #{
     host => ?REQUIRED
-  }), InSettings)),
+  }), InSettings), [host]),
   Attempts = maps:get(connect_attempts, Settings),
   PID = spawn_link(fun() -> init_client(Attempts, Owner, Settings) end),
   receive
@@ -146,6 +148,7 @@ accept_connection(ListenSocket, #{port := Port} = Settings, Root) ->
       erlang:monitor(process, Root),
       Socket = accept_loop(ListenSocket, Root),
       accept_connection(ListenSocket, Settings, Root),
+      check_peer(Socket, Settings),
       ?LOGINFO("server on port ~p accepted incoming connection, waiting [START ACTIVATE]", [Port]),
       case wait_activate(Socket, ?START_DT_ACTIVATE, <<>>) of
         {ok, Buffer} ->
@@ -183,6 +186,27 @@ accept_loop(ListenSocket, Root) ->
     {'DOWN', _, process, _, Error} ->
       exit(Error)
   end.
+
+%% Only the clients from the white list are allowed (if it is set)
+check_peer(Socket, #{
+  port := Port,
+  allowed_ips := AllowedIPs
+}) when is_list(AllowedIPs) ->
+  Peer =
+    case inet:peername(Socket) of
+      {ok, {IP, _PeerPort}} -> IP;
+      Error -> Error
+    end,
+  case lists:member(Peer, AllowedIPs) of
+    true ->
+      ok;
+    false ->
+      ?LOGWARNING("server port ~p rejected connection, peer is not allowed: ~p", [Port, Peer]),
+      gen_tcp:close(Socket),
+      exit({server_connection_rejected, {peer, Peer}, {port, Port}})
+  end;
+check_peer(_Socket, _Settings) ->
+  ok.
 
 init_loop(#state{
   settings = #{
@@ -559,13 +583,13 @@ send_i_packet(ASDU, #state{
 %% |                      Validate settings                       |
 %% +--------------------------------------------------------------+
 
-check_settings(Settings) ->
+check_settings(Settings, RoleSettings) ->
   SettingsList = maps:to_list(maps:merge(?DEFAULT_SETTINGS, Settings)),
   case [S || {S, ?REQUIRED} <- SettingsList] of
     [] -> ok;
     Required -> throw({required_setting, Required})
   end,
-  case maps:keys(Settings) -- [host | maps:keys(?DEFAULT_SETTINGS)] of
+  case maps:keys(Settings) -- (RoleSettings ++ maps:keys(?DEFAULT_SETTINGS)) of
     [] -> ok;
     InvalidParams -> throw({invalid_settings, InvalidParams})
   end,
@@ -585,6 +609,16 @@ check_setting(host, Host) when is_tuple(Host) ->
       end;
     _ -> throw({invalid_setting, Host})
   end;
+
+check_setting(allowed_ips, AllowedIPs) when is_list(AllowedIPs) ->
+  try
+    [check_setting(host, IP) || IP <- AllowedIPs]
+  catch
+    _Class:_Error ->
+      throw({invalid_setting, {setting, allowed_ips, value, AllowedIPs}})
+  end;
+check_setting(allowed_ips, AllowedIPs) ->
+  AllowedIPs;
 
 check_setting(port, Port)
   when is_number(Port), Port >= ?MIN_PORT_VALUE, Port =< ?MAX_PORT_VALUE -> Port;

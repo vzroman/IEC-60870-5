@@ -118,23 +118,24 @@ To start the connection, both ```start_client``` and ```start_server``` require 
 ```
 
 ### Parameters description for IEC104
-| Key      | Data type | Description                     | Value                         |
-|:---------|:----------|:--------------------------------|:------------------------------|
-| name     | Atom      | Name of the connection          | Any unique                    |
-| type     | Atom      | Type of the connection          | '101' or '104'                |
-| coa      | Integer   | Common Address                  | Depends on COA size           |
-| org      | Integer   | Originator Address              | Depends on ORG size           |
-| coa_size | Integer   | Common Address Size             | From 1 to 2                   |
-| org_size | Integer   | Originator Address Size         | From 0 to 1                   |
-| ioa_size | Integer   | Information Object Address Size | From 1 to 3                   |
-| groups   | List      | Group requests list             | Described below               |
-| host     | Tuple     | IPv4 address of the server      | Any                           |
-| port     | Integer   | Port number                     | Recommended: 2404 or 2405     |
-| t1       | Integer   | Packets timeout                 | Recommended: 1 to 255 seconds |
-| t2       | Integer   | Acknowledge timeout             | Recommended: 1 to 255 seconds |
-| t3       | Integer   | Test packets timeout            | Recommended: 1 to 255 seconds |
-| k        | Integer   | Maximum transmitted APDUs       | 1 to 32767                    |
-| w        | Integer   | Maximum received APDUs          | 1 to 32767                    |
+| Key         | Data type | Description                     | Value                         |
+|:------------|:----------|:--------------------------------|:------------------------------|
+| name        | Atom      | Name of the connection          | Any unique                    |
+| type        | Atom      | Type of the connection          | '101' or '104'                |
+| coa         | Integer   | Common Address                  | Depends on COA size           |
+| org         | Integer   | Originator Address              | Depends on ORG size           |
+| coa_size    | Integer   | Common Address Size             | From 1 to 2                   |
+| org_size    | Integer   | Originator Address Size         | From 0 to 1                   |
+| ioa_size    | Integer   | Information Object Address Size | From 1 to 3                   |
+| groups      | List      | Group requests list             | Described below               |
+| host        | Tuple     | IPv4 address of the server      | Any                           |
+| port        | Integer   | Port number                     | Recommended: 2404 or 2405     |
+| allowed_ips | List      | Allowed clients (server only)   | Default: everyone is allowed  |
+| t1          | Integer   | Packets timeout                 | Recommended: 1 to 255 seconds |
+| t2          | Integer   | Acknowledge timeout             | Recommended: 1 to 255 seconds |
+| t3          | Integer   | Test packets timeout            | Recommended: 1 to 255 seconds |
+| k           | Integer   | Maximum transmitted APDUs       | 1 to 32767                    |
+| w           | Integer   | Maximum received APDUs          | 1 to 32767                    |
 
 > [!IMPORTANT]
 > **T1**, **T2**, and **T3** values should be specified in **milliseconds**.
@@ -174,6 +175,15 @@ To start the connection, both ```start_client``` and ```start_server``` require 
 
 ### IEC104 server example
 All settings are identical to the client, except without the ```host``` field.
+
+Access to the server can be restricted with the optional ```allowed_ips``` field, which is a list of IPv4 addresses of the clients that are allowed to connect.
+If the list is empty, everyone is blocked. If the field is absent or is not a list, everyone is allowed.
+```erlang
+connection => #{
+	port => 2404,
+	allowed_ips => [{192, 168, 1, 10}, {192, 168, 1, 11}]
+}
+```
 
 ## Architecture diagrams
 ### IEC104 client diagram
